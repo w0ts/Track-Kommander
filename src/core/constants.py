@@ -2,9 +2,8 @@
 
 APP_NAME = "Track Kommander"
 
-# Port the embedded webhook server binds and the D2 QML bridge posts to.
-# MUST match ``API_BASE_URL`` in ``Traktor/D2/Api/ApiClient.js`` — the QML side
-# hardcodes it, so changing this alone silently breaks the connection.
+# Port the embedded webhook server binds and libtk posts to. MUST match the
+# default of ``TK_SHOW_PORT`` in ``traktor-native/src/tk_inject.mm``.
 WEBHOOK_PORT = 12345
 
 # Port the native injector (libtk, DYLD-loaded into Traktor) listens on for the

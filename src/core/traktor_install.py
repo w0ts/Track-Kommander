@@ -58,7 +58,7 @@ class TraktorInstall:
     """Full version ("4.5.1") when it could be read, else None."""
 
     csi_dir: Path | None = None
-    """Traktor's ``qml/CSI`` directory — where the D2 bridge is installed."""
+    """Traktor's ``qml/CSI`` directory, if found (shown for diagnosis)."""
 
     nml_path: Path | None = None
     """This install's ``collection.nml``, if one was found."""

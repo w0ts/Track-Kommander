@@ -1,4 +1,4 @@
-"""The bridge's HTTP server: the sockets, and the handler for one request.
+"""The webhook's HTTP server (libtk posts to it): the sockets, and the handler for one request.
 
 Loopback only. What a request has to look like to be served at all is in
 :mod:`workers.webhook_guard`; what a post means is in
@@ -8,15 +8,11 @@ Loopback only. What a request has to look like to be served at all is in
 from __future__ import annotations
 
 import http.server
-import json
 import logging
-import select
 import socket
 import socketserver
 import sys
-import urllib.parse
 
-from core.runtime import in_traktor
 from workers.webhook_guard import (
     body_length,
     clean_for_log,
@@ -31,7 +27,7 @@ request_log = logging.getLogger("webhook.requests")
 _WINDOWS = sys.platform == "win32"
 
 #: How long a request may sit half-sent before its connection is dropped.
-#: The QML posts every second, so anything quiet for this long is not a slow
+#: libtk posts in a single short write, so anything quiet for this long is not a slow
 #: client — it is one that went away.
 REQUEST_TIMEOUT_S = 10
 
@@ -75,8 +71,8 @@ class _ReuseServer(socketserver.ThreadingTCPServer):
 
     #: The listen backlog. socketserver's default of 5 is thin for a client
     #: that opens a connection every 100 ms: a short burst overflows it and
-    #: the kernel refuses the extras, which the QML sees as "no connection"
-    #: and the user sees as the bridge flickering. Measured: 20 simultaneous
+    #: the kernel refuses the extras, which the client sees as "no connection"
+    #: and the user as dropped clicks. Measured: 20 simultaneous
     #: connections lost 6 at the default, none at this.
     request_queue_size = 128
 
@@ -84,7 +80,7 @@ class _ReuseServer(socketserver.ThreadingTCPServer):
         """A client going away is routine, not an error.
 
         socketserver's default dumps a traceback to stderr. At 11 requests a
-        second from the QML, a Traktor that quits mid-poll would bury the log
+        second, a Traktor that quits mid-request would bury the log
         in tracebacks for something that is not a fault.
         """
         exc = sys.exc_info()[1]
@@ -94,34 +90,6 @@ class _ReuseServer(socketserver.ThreadingTCPServer):
         log.warning("webhook request from %s failed: %s", client_address, exc, exc_info=True)
 
 
-class _ReuseServer6(_ReuseServer):
-    """The same server on the IPv6 loopback address."""
-
-    address_family = socket.AF_INET6
-
-
-def bind_ipv6_loopback(port: int, handler) -> _ReuseServer6 | None:
-    """A server on ``[::1]:port``, or None when IPv6 loopback is unavailable.
-
-    The bridge's own recovery needs it. After a hiccup the QML probes via
-    ``tkN.localhost`` for a Qt connection that has never failed, and macOS
-    resolves those names to ``::1`` first. Traktor's Qt does not fall back
-    to 127.0.0.1, so with the app on IPv4 alone every probe was refused and
-    the bridge stayed dead until something was restarted. Measured
-    2026-09-25: a relay on ``[::1]:12345`` got Traktor's probes within two
-    seconds and the bridge resynced.
-
-    ``::1`` only — never ``::``, which would open the bridge to the network.
-    Failing to bind is not fatal: the IPv4 listener still serves the
-    plain-loopback case.
-    """
-    try:
-        return _ReuseServer6(("::1", port), handler)
-    except OSError as exc:
-        log.warning("no IPv6 loopback listener on port %d: %s", port, exc)
-        return None
-
-
 #: Long enough for a loopback round trip, short enough that a wedged
 #: listener cannot hold up startup.
 _PROBE_TIMEOUT_S = 0.5
@@ -129,10 +97,7 @@ _PROBE_TIMEOUT_S = 0.5
 # default held quit for up to 0.5 s per server (the UI watchdog saw both).
 _SHUTDOWN_POLL_S = 0.05
 
-#: Deliberately a path we do **not** serve. ``/command`` would identify us
-#: precisely and also pop a queued command off the other instance, stealing
-#: work from the very server we are only trying to identify. Our 404 is
-#: recognisable enough.
+#: A path we do not serve: our 404 (and its Server: header) is recognisable enough.
 _PROBE_PATH = "/.track-kommander-probe"
 
 #: What ``http.server`` puts in its ``Server:`` header. Not proof, but on a
@@ -171,39 +136,6 @@ def port_holder(port: int, host: str = "127.0.0.1") -> str | None:
     return "another program"
 
 
-#: Longest a long-poll /command request is held, whatever the client asks.
-#: The client's own timeout for it is longer (ApiClient.js LONG_POLL_TIMEOUT_MS).
-_LONG_POLL_MAX_S = 15.0
-
-#: How often a held request checks its client is still connected.
-_LONG_POLL_SLICE_S = 0.5
-
-
-def _long_poll_wait(query: str) -> float:
-    """Seconds to hold a /command request: ``wait=N`` in *query*, capped;
-    0 without it (answer at once, as for D2 files older than v6)."""
-    try:
-        raw = urllib.parse.parse_qs(query).get("wait", ["0"])[0]
-        return max(0.0, min(float(raw), _LONG_POLL_MAX_S))
-    except (TypeError, ValueError):
-        return 0.0
-
-
-def _client_gone(sock) -> bool:
-    """True once the peer has closed *sock* (readable, with nothing to read).
-
-    A client that sends nothing more after its GET only becomes readable by
-    closing; a held request whose client left must not take a command.
-    """
-    try:
-        readable, _, _ = select.select([sock], [], [], 0)
-        if not readable:
-            return False
-        return sock.recv(1, socket.MSG_PEEK) == b""
-    except (OSError, ValueError):
-        return True
-
-
 #: Reasons a request was refused that have already been logged in full.
 _refusals_logged: set[tuple[int, str]] = set()
 
@@ -211,7 +143,7 @@ _refusals_logged: set[tuple[int, str]] = set()
 def _log_refusal(status: int, why: str, method: str | None, path: str | None) -> None:
     """Say why a request was refused: loudly the first time, quietly after.
 
-    Loudly, because if this ever refuses Traktor's own bridge the log has to
+    Loudly, because if this ever refuses libtk the log has to
     say so in words. Quietly after, because a page that keeps trying must not
     be able to fill it.
     """
@@ -239,7 +171,7 @@ def _make_handler(watcher) -> type[http.server.BaseHTTPRequestHandler]:
         #: Drop a connection that stops talking. Threading alone stops one
         #: stuck client blocking the others, but without this each abandoned
         #: connection would hold a thread for the life of the app — and the
-        #: QML opens one every 100 ms.
+        #: clients open many short ones.
         timeout = REQUEST_TIMEOUT_S
 
         def _refuse(self, status: int, why: str) -> None:
@@ -251,7 +183,7 @@ def _make_handler(watcher) -> type[http.server.BaseHTTPRequestHandler]:
             self.send_header("Connection", "close")
             self.end_headers()
 
-        def _from_the_bridge(self) -> bool:
+        def _from_loopback(self) -> bool:
             """Is this request one to serve? Answers it if it is not.
 
             Before anything is read or taken off the queue: see
@@ -270,7 +202,7 @@ def _make_handler(watcher) -> type[http.server.BaseHTTPRequestHandler]:
             return True
 
         def do_POST(self):
-            if not self._from_the_bridge():
+            if not self._from_loopback():
                 return
             try:
                 length = body_length(self.headers.get("Content-Length"))
@@ -306,42 +238,14 @@ def _make_handler(watcher) -> type[http.server.BaseHTTPRequestHandler]:
             watcher._handle_post(self.path, body)
 
         def do_GET(self):
-            if not self._from_the_bridge():
+            if not self._from_loopback():
                 return
-            path, _, query = self.path.partition("?")
-            if path == "/command" and in_traktor():
-                # Inside Traktor commands go to Traktor directly (the native sink): a D2
-                # bridge that polls here gets nothing to do (User, 2026-11-24).
-                self._refuse(404, "inside Traktor: no D2 bridge")
-                return
-            if path == "/command":
-                # ?wait=N: hold the request until a command is queued, up to
-                # N seconds (long poll). Without it — D2 files older than
-                # v6, whose client gives up after 3 s — answer at once.
-                wait = _long_poll_wait(query)
-                if wait > 0:
-                    cmd = watcher._wait_command(wait, lambda: _client_gone(self.connection))
-                else:
-                    cmd = watcher._pop_command()
-                data = json.dumps(cmd).encode()
-                if cmd:
-                    log.debug("GET   /command  → %s", cmd)
-                try:
-                    self.send_response(200)
-                    self.send_header("Content-Type", "application/json")
-                    self.send_header("Content-Length", str(len(data)))
-                    self.end_headers()
-                    self.wfile.write(data)
-                    self.wfile.flush()
-                except OSError:
-                    if cmd:
-                        log.info("GET   /command  → reply lost, %s requeued", cmd)
-                        watcher._requeue(cmd)
-            else:
-                request_log.debug("GET   %s  → 404", self.path)
-                self.send_response(404)
-                self.send_header("Content-Length", "0")
-                self.end_headers()
+            # Nothing is served by GET: libtk only posts. The 404 still answers
+            # port_holder's probe, whose Server: header says it is us.
+            request_log.debug("GET   %s  → 404", self.path)
+            self.send_response(404)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
 
         def log_message(self, *_):
             pass  # suppress default Apache-style lines; we use our own

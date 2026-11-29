@@ -70,25 +70,11 @@ def test_fresh_ping_means_connected() -> None:
 # ── warning cases ─────────────────────────────────────────────────────────────
 
 
-def test_never_pinged_after_grace_warns_bridge_silent() -> None:
-    state = {**HEALTHY, "ping_age_s": None}
-    found = keys(evaluate_health(**state))
-    assert "bridge-silent" in found
-
-
-def test_stale_ping_warns_bridge_silent() -> None:
-    state = {**HEALTHY, "ping_age_s": PING_STALE_S + 1.0}
-    assert "bridge-silent" in keys(evaluate_health(**state))
-
-
-def test_never_and_stale_produce_different_wording() -> None:
-    """'Never connected' points at install; 'stopped' points at the session."""
-    never = evaluate_health(**{**HEALTHY, "ping_age_s": None})
-    stale = evaluate_health(**{**HEALTHY, "ping_age_s": PING_STALE_S + 1.0})
-    text_never = next(n.text for n in never if n.key == "bridge-silent")
-    text_stale = next(n.text for n in stale if n.key == "bridge-silent")
-    assert text_never != text_stale
-    assert "installed" in text_never
+def test_outside_traktor_a_silent_traktor_is_not_a_warning() -> None:
+    """Outside Traktor its deck state cannot reach TK at all: nothing to warn about."""
+    for age in (None, PING_STALE_S + 1.0):
+        state = {**HEALTHY, "ping_age_s": age}
+        assert not any(k.endswith("-silent") for k in keys(evaluate_health(**state)))
 
 
 def test_webhook_down_is_error_and_masks_bridge_warning() -> None:

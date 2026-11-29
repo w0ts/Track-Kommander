@@ -80,20 +80,16 @@ def test_no_separate_permissions_group(settings_tab) -> None:
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="macOS-only TCC grants")
 def test_permission_checks_are_connection_rows(settings_tab) -> None:
-    """The three TCC grants read as more D2-style checks.
-
-    Full Disk Access is one of them because it is the grant that decides the
-    D2 install: the write happens in the elevated helper, and the permission
-    macOS *names* for bundle edits does not reach it.
-    """
+    """The two TCC grants read as more CONNECTION checks."""
     from PySide6.QtWidgets import QGroupBox, QLabel
 
     page = settings_tab._tab_pages["Traktor"]
     conn = next(g for g in page.findChildren(QGroupBox) if g.title() == "CONNECTION")
     titles = {lbl.text() for lbl in conn.findChildren(QLabel)}
-    assert {"Accessibility", "Screen Recording", "Full Disk Access"} <= titles
+    assert {"Accessibility", "Screen Recording"} <= titles
+    assert "Full Disk Access" not in titles  # it was for the D2 install only
 
-    assert len(settings_tab._perm_rows) == 3
+    assert len(settings_tab._perm_rows) == 2
     for _dot, value, btn, _granted_fn, _what in settings_tab._perm_rows:
         assert value.text(), "a check row must say what its state is"
         assert btn.text() in ("Grant…", "Granted")
@@ -129,7 +125,6 @@ MAIN_WINDOW_METHODS = (
     "set_status",
     "set_traktor_active",
     "set_bridge_stats",
-    "set_d2_version",
     "set_s4mk2_status",
 )
 MAIN_WINDOW_SIGNALS = (
@@ -151,9 +146,9 @@ def test_public_setters_run(settings_tab) -> None:
     settings_tab.set_status(True, "Webhook server listening on port 12345")
     settings_tab.set_traktor_active(True)
     settings_tab.set_bridge_stats(42, 3.0)
-    settings_tab.set_d2_version("1")
     settings_tab.set_s4mk2_status(False, "Not connected")
     assert "42" in settings_tab.bridge_stats.text()
+    assert settings_tab.traktor_msg.text() == "Responding"
 
 
 # ── New controls ────────────────────────────────────────────────────────────
@@ -308,12 +303,10 @@ def test_the_s4_sits_with_the_shortcuts_it_drives(settings_tab) -> None:
     ]
 
 
-def test_the_d2_controller_readout_exists(settings_tab) -> None:
-    """Whether Traktor has the D2 device is the thing that silently breaks
-    the bridge, so the screen has to say."""
-    assert settings_tab.d2_device_msg.text()
-    assert settings_tab.d2_patch_btn.isEnabled()
-    assert settings_tab.d2_restore_btn is not None
+def test_no_d2_rows_are_left(settings_tab) -> None:
+    """The D2 bridge is gone: no mapping, controller or install rows."""
+    for name in ("d2_device_msg", "d2_patch_btn", "d2_restore_btn", "check_rows"):
+        assert not hasattr(settings_tab, name), name
 
 
 # ── Verbose logging ─────────────────────────────────────────────────────────

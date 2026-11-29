@@ -50,24 +50,6 @@ class CalibrationMixin:
 
         threading.Thread(target=_work, name="layout-probe", daemon=True).start()
 
-    def _on_layout_changed(self, old: str, new: str) -> None:
-        """Re-detect deck letters when Traktor's GUI layout flips.
-
-        Wait briefly so Traktor has time to repaint before we screenshot.
-        """
-        from PySide6.QtCore import QTimer
-
-        # Reset the throttle so this fires regardless of cooldown.
-        self._last_auto_calibrate = 0.0
-        QTimer.singleShot(
-            500,
-            lambda: self._auto_calibrate_decks(f"layout {old}→{new}"),
-        )
-        # If we're snapped over the library, re-anchor below the new deck row so
-        # C/D stay visible in 4-deck (and the overlay reclaims space in 2-deck).
-        # Slightly later so Traktor has finished repainting the new layout.
-        QTimer.singleShot(700, self.now_tab.resnap_library_overlay)
-
     def _schedule_recalibrate(self, reason: str) -> None:
         """Re-detect deck positions once Traktor has stopped changing.
 

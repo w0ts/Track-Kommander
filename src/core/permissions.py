@@ -1,6 +1,6 @@
 """macOS privacy-permission checks shared across the UI and the drag pipeline.
 
-Three TCC permissions gate Track Kommander's automation:
+Two TCC permissions gate Track Kommander's automation:
 
 * **Accessibility** — required for the synthesized Quartz mouse drags that load
   tracks onto Traktor's decks (``CGEventPost``) and for keyboard injection into
@@ -8,11 +8,6 @@ Three TCC permissions gate Track Kommander's automation:
   drag appears to do nothing at all.
 * **Screen Recording** — required for ``CGWindowListCreateImage`` (the
   deck-letter calibration screenshot). Without it the API returns a blank image.
-* **Full Disk Access** — required to copy the D2 module into Traktor's own
-  bundle. Since Ventura, writing inside another application's bundle is
-  refused *even to root*, so the administrator password the D2 install already
-  asks for is not enough on its own. Established by measurement; see below.
-
 macOS scopes these grants to the exact signed binary, so a rebuilt / re-signed
 app bundle starts ungranted even if a previous build was authorised. Detect the
 state up front and point the user at the right Privacy pane instead of letting
@@ -44,7 +39,6 @@ _ACCESSIBILITY_PANE = (
 _SCREEN_RECORDING_PANE = (
     "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
 )
-_FULL_DISK_ACCESS_PANE = "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
 
 
 # ── Accessibility ────────────────────────────────────────────────────────────
@@ -146,60 +140,6 @@ def open_screen_recording_settings() -> None:
     _open_pane(_SCREEN_RECORDING_PANE)
 
 
-# ── Full Disk Access ─────────────────────────────────────────────────────────
-#
-# The grant the D2 install needs, established by measurement rather than by
-# what the documentation names. The write happens in the helper running as
-# root, not in this process; Full Disk Access is what covers it.
-#
-# There is no public API and no prompt. TCC's own ``TCCAccessPreflight`` can
-# read the state, but nothing can raise a dialog for this grant — the user
-# adds the app with the + button and relaunches — so
-# :func:`request_full_disk_access` only reports where things stand and the UI
-# falls through to opening the pane.
-#
-# Private API, so every call is defensive: a missing framework or renamed
-# symbol reports "granted" and lets the install proceed to whatever macOS
-# actually says. A false "not granted" would block a user whose permission is
-# fine.
-
-#: What ``TCCAccessPreflight`` returns for a grant that is held.
-_TCC_GRANTED = 0
-
-_TCC_FRAMEWORK = "/System/Library/PrivateFrameworks/TCC.framework/TCC"
-_TCC_ALL_FILES = "kTCCServiceSystemPolicyAllFiles"
-
-#: The loaded framework, kept for the life of the process.
-_tcc_keepalive: dict = {}
-
-
-def full_disk_access_granted() -> bool:
-    """Return True if the app holds Full Disk Access.
-
-    "Couldn't tell" counts as granted: this is a private-API probe, and it
-    must never be the reason a working install is refused.
-    """
-    if not _IS_MAC:
-        return True
-    state = _tcc_preflight(_TCC_ALL_FILES)
-    return True if state is None else state == _TCC_GRANTED
-
-
-def request_full_disk_access() -> bool:
-    """Report the state. macOS has no prompt to raise for this grant.
-
-    Kept so the permission rows can call every grant the same way; the row
-    then falls through to opening System Settings, which is the only route
-    there is.
-    """
-    return full_disk_access_granted()
-
-
-def open_full_disk_access_settings() -> None:
-    """Open *System Settings → Privacy & Security → Full Disk Access*."""
-    _open_pane(_FULL_DISK_ACCESS_PANE)
-
-
 # ── internals ────────────────────────────────────────────────────────────────
 
 
@@ -208,46 +148,3 @@ def _open_pane(url: str) -> None:
         subprocess.Popen(["open", url])
     except OSError:
         _log.exception("permissions: failed to open System Settings pane %s", url)
-
-
-def _tcc_lib():
-    """The private TCC framework, loaded once. None if it cannot be used."""
-    if "lib" not in _tcc_keepalive:
-        try:
-            _tcc_keepalive["lib"] = ctypes.cdll.LoadLibrary(_TCC_FRAMEWORK)
-        except OSError:
-            _log.warning(
-                "permissions: TCC.framework unavailable — treating Full Disk Access as granted"
-            )
-            _tcc_keepalive["lib"] = None
-    return _tcc_keepalive["lib"]
-
-
-def _tcc_service(name: str):
-    """The ``CFStringRef`` for one TCC service, or None if it is not there."""
-    lib = _tcc_lib()
-    if lib is None:
-        return None
-    try:
-        return ctypes.c_void_p.in_dll(lib, name)
-    except ValueError:
-        _log.warning("permissions: TCC service %s not exported on this macOS", name)
-        return None
-
-
-def _tcc_preflight(name: str) -> int | None:
-    """``TCCAccessPreflight``: 0 granted, 1 denied, 2 not yet asked.
-
-    None when the check could not be made at all — the caller decides what an
-    unknown means, and for us it means "don't get in the way".
-    """
-    lib, service = _tcc_lib(), _tcc_service(name)
-    if lib is None or service is None:
-        return None
-    try:
-        lib.TCCAccessPreflight.restype = ctypes.c_int
-        lib.TCCAccessPreflight.argtypes = (ctypes.c_void_p, ctypes.c_void_p)
-        return int(lib.TCCAccessPreflight(service, None))
-    except (AttributeError, OSError):
-        _log.exception("permissions: TCCAccessPreflight(%s) failed", name)
-        return None

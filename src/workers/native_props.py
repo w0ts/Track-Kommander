@@ -2,9 +2,9 @@
 
 When Track Kommander runs inside Traktor (the patched copy with libtk injected), libtk
 exports a small C API over Traktor's property registry: the C++ objects behind the
-``AppProperty { path: "app.traktor..." }`` items the D2 QML bridge uses. This module
+``AppProperty { path: "app.traktor..." }`` items in Traktor's QML. This module
 binds that API with ctypes, so deck state arrives as Traktor's change callbacks and
-commands are plain calls: no QML bridge, no HTTP.
+commands are plain calls, with no HTTP.
 
 Every call must run on Traktor's main thread, which is where TK's Qt code runs in
 integrated mode; libtk refuses calls from any other thread. A watched property's

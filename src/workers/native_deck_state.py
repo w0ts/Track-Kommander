@@ -1,14 +1,12 @@
 """Deck state from Traktor's own properties, as change callbacks (integrated mode).
 
-The D2 QML bridge watches Traktor's AppProperties and POSTs what changed; this does
-the same thing natively, through :mod:`workers.native_props`, and emits the very
-signals :class:`workers.webhook.WebhookWatcher` emits for the bridge's posts, on the
-watcher itself. Everything downstream (the Now Playing tab, matching, Auto DJ) is
-unchanged and cannot tell the two apart, except that a change arrives at once
-instead of on the bridge's next post or keep-alive.
+Traktor's AppProperties are watched through :mod:`workers.native_props`, and what
+changed is emitted as the deck signals of :class:`workers.webhook.WebhookWatcher`,
+on the watcher itself. Everything downstream (the Now Playing tab, matching, Auto DJ)
+listens to those signals; they once came from the D2 QML bridge, now removed.
 
-What the bridge sent on its 1 s keep-alive and that changes continuously (playhead
-position, beat phase) is read on a timer of the same period; the rest is watched.
+What changes continuously (playhead position, beat phase) is read on a 1 s timer;
+the rest is watched.
 """
 
 from __future__ import annotations

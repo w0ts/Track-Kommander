@@ -311,11 +311,9 @@ class NativeBandMixin:
         popup.toggle(QCursor.pos())
 
     def _on_native_track(self, info: dict) -> None:
-        """Track metadata libtk read natively from Traktor's C++ (not the QML
-        bridge). When it carries a deck letter (a load), feed the now-playing
-        deck view the same way the QML deckLoaded bridge does — a more robust
-        path that survives the QML bridge dropping. Browse/ad-hoc reads (no
-        deck) are ignored here for now."""
+        """Track metadata libtk read natively from Traktor's C++. When it carries
+        a deck letter (a load), feed the now-playing deck view as a deck load.
+        Browse/ad-hoc reads (no deck) are ignored here for now."""
         if self._watcher is not None and self._watcher.native_state:
             return  # native deck state reports loads already, with the full metadata
         deck = str(info.get("deck", "")).upper()

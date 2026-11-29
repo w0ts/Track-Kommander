@@ -10,7 +10,6 @@ quietly win over the picker.
 from __future__ import annotations
 
 import os
-import types
 from pathlib import Path
 
 import pytest
@@ -79,21 +78,5 @@ def test_restore_drops_a_stale_collection_override(qapp, store):
     tab = SettingsTab()
     try:
         assert QSettings().value("nml_path", "", type=str) == ""
-    finally:
-        tab.deleteLater()
-
-
-def test_settings_path_comes_from_the_selected_install(qapp, store, tmp_path):
-    """``Traktor Settings.tsi`` sits beside the selected install's library."""
-
-    tab = SettingsTab()
-    try:
-        lib = tmp_path / "Traktor 4.5.1"
-        lib.mkdir()
-        tsi = lib / "Traktor Settings.tsi"
-        tsi.write_text("")
-        tab._current_install = lambda: types.SimpleNamespace(nml_path=lib / "collection.nml")
-
-        assert tab._traktor_settings_path() == tsi
     finally:
         tab.deleteLater()

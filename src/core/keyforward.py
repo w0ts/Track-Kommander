@@ -8,7 +8,7 @@ straight through to Traktor, where the user's own mapping already lives.
 
 macOS uses ``CGEventPostToPid``: the event goes to Traktor's process without
 Kommander giving up focus, the same mechanism
-``workers.webhook.traktor_search`` already uses to type into Traktor's browser.
+``workers.traktor_search.traktor_search`` already uses to type into Traktor's browser.
 It needs the Accessibility grant, which the app asks for anyway.
 
 Press and release are forwarded as they happen rather than as one synthesised

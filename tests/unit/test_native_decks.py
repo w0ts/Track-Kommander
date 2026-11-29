@@ -332,14 +332,13 @@ def test_ramp_length_follows_the_master_tempo() -> None:
 # ── the watcher in native mode ───────────────────────────────────────────────
 
 
-def test_attached_watcher_hands_commands_to_the_sink_not_the_queue(app) -> None:
+def test_attached_watcher_hands_commands_to_the_sink(app) -> None:
     watcher = WebhookWatcher(port=0)
     got: list[dict] = []
     watcher.attach_native(got.append)
     watcher.queue_stop("A")
     watcher.request_resync()
     assert got == [{"action": "stop", "deck": "A"}, {"action": "resync"}]
-    assert not watcher._pending_cmds and not watcher._resync_pending
 
 
 def test_attached_watcher_ignores_the_bridges_state_posts(app) -> None:
@@ -375,12 +374,13 @@ def test_inside_traktor_libtks_own_posts_still_arrive(app, monkeypatch) -> None:
     assert shown == [True]
 
 
-def test_inside_traktor_without_the_sink_commands_are_dropped_not_queued(app, monkeypatch) -> None:
+def test_without_the_sink_commands_are_dropped_and_logged(app, monkeypatch, caplog) -> None:
     monkeypatch.setenv("TK_EMBED", INSIDE)
     watcher = WebhookWatcher(port=0)
-    watcher.queue_stop("A")
-    watcher.request_resync()
-    assert not watcher._pending_cmds and not watcher._resync_pending
+    with caplog.at_level("WARNING", logger="webhook"):
+        watcher.queue_stop("A")
+        watcher.request_resync()
+    assert "command stop dropped" in caplog.text
 
 
 def test_outside_traktor_there_is_no_property_api() -> None:

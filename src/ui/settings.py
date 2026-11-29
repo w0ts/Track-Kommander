@@ -34,13 +34,10 @@ from core.prefs import BPM_WINDOW_PCT, KEEP_DISPLAY_AWAKE, RAMP_BARS, VERBOSE_LO
 from ui.about_page import about_groups
 from ui.now_playing import RESULT_COLUMNS, rescol_key
 from ui.settings_common import (
-    D2_EXPECTED_VERSION,
-    ELEVATION_NOTE,
     SYNC_ALL_ON_CONNECT_KEY,
     bridge_stats_text,
 )
-from ui.settings_d2 import _D2PageMixin
-from ui.settings_d2_install import _D2InstallMixin
+from ui.settings_connection import _ConnectionPageMixin
 from ui.settings_discogs import _DiscogsPageMixin
 from ui.settings_general import _GeneralPageMixin
 from ui.settings_hardware import _HardwarePageMixin
@@ -54,8 +51,6 @@ from ui.style import T, make_tab_widget, scroll_page
 from ui.widgets import TOOLTIP_MS_DEFAULT
 
 __all__ = [
-    "D2_EXPECTED_VERSION",
-    "ELEVATION_NOTE",
     "SYNC_ALL_ON_CONNECT_KEY",
     "SettingsTab",
     "bridge_stats_text",
@@ -72,8 +67,7 @@ class SettingsTab(
     _HardwarePageMixin,
     _PermissionsPageMixin,
     _TraktorPageMixin,
-    _D2PageMixin,
-    _D2InstallMixin,
+    _ConnectionPageMixin,
     _MatchingPageMixin,
     _DiscogsPageMixin,
     _SpotifyApiMixin,
@@ -460,9 +454,6 @@ class SettingsTab(
         self._settings.setValue(self._LAST_TAB_KEY, name)
         if hasattr(self, "_traktor_tab") and name in self._traktor_tabs():
             self._traktor_tab = name  # inside Traktor: Settings opens on it next time
-        if name == "Traktor":
-            self._refresh_d2_device()
-            self._offer_repatch()
 
     # ── Logic ─────────────────────────────────────────────────────────────────
 

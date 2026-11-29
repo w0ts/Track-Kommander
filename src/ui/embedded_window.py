@@ -102,7 +102,7 @@ class EmbeddedWindow(QWidget):
         self._refresh()
 
     def _on_deck_loaded(self, deck: str, info: dict) -> None:
-        """The QML D2 bridge's deckLoaded, if that path is also live."""
+        """A track was loaded on a deck (workers.native_deck_state)."""
         deck = (deck or "").upper()
         if deck in _DECKS:
             self._deck_info[deck] = dict(info)

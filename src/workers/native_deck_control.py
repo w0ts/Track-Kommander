@@ -1,15 +1,10 @@
 """Deck commands as direct calls into Traktor (integrated mode).
 
-Takes the same command dicts :class:`workers.webhook.WebhookWatcher` queues for the
-D2 QML bridge and carries them out through Traktor's own properties
-(:mod:`workers.native_props`), with the bridge's timing: the load sequence, the
-two-phase AutoMix ramp, the press-and-release of hotcues and beat jumps. The QML
-(``Traktor/D2/Api/ApiModule.qml``) stays for TK running beside a stock Traktor;
-this is its port for TK running inside Traktor.
-
-One difference: the bridge loaded a track by typing its name into Traktor's search
-field and pressing "load selected", after waiting 800 ms for that search. Here the
-track is loaded by its path, directly, so nothing is typed and nothing waited for.
+Takes the command dicts :class:`workers.webhook.WebhookWatcher` builds and carries
+them out through Traktor's own properties (:mod:`workers.native_props`), with the
+timing the former D2 QML bridge used: the load sequence, the two-phase AutoMix
+ramp, the press-and-release of hotcues and beat jumps. A track is loaded by its
+path, directly, so nothing is typed into Traktor's search and nothing waited for.
 """
 
 from __future__ import annotations

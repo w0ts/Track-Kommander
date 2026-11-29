@@ -24,8 +24,6 @@ from workers.webhook_guard import (
     MAX_BODY_BYTES,
     body_length,
     clean_for_log,
-    is_deck,
-    is_layout_name,
     is_loopback_host,
     sent_by_a_web_page,
 )
@@ -43,8 +41,6 @@ from workers.webhook_guard import (
         "LOCALHOST:12345",
         "[::1]",
         "[::1]:12345",
-        "tk1.localhost:12345",
-        "tk27.localhost",  # the bridge's fresh hosts
         None,
         "",  # HTTP/1.0: no Host at all
     ],
@@ -61,6 +57,7 @@ def test_loopback_names_are_ours(host) -> None:
         "127.0.0.1.evil.example",
         "localhost.evil.example:12345",
         "notlocalhost",
+        "tk1.localhost:12345",  # the D2 bridge's names, gone with it
         "192.168.1.10:12345",
         "[2001:db8::1]:12345",
         "127.0.0.1:12345@evil.example",
@@ -97,7 +94,7 @@ def test_a_page_gives_itself_away(headers: dict) -> None:
         {"Content-Type": "application/json"},
     ],
 )
-def test_the_bridge_does_not(headers: dict) -> None:
+def test_libtk_does_not(headers: dict) -> None:
     assert not sent_by_a_web_page(headers)
 
 
@@ -132,26 +129,6 @@ def test_a_length_over_the_limit_is_refused() -> None:
 # ── What the rest of the app is handed ──────────────────────────────────────
 
 
-@pytest.mark.parametrize("deck", ["A", "B", "C", "D"])
-def test_the_four_decks_are_decks(deck: str) -> None:
-    assert is_deck(deck)
-
-
-@pytest.mark.parametrize("deck", ["", "E", "AA", "a", "1", "../x", "A\n", None, 4])
-def test_nothing_else_is(deck) -> None:
-    assert not is_deck(deck)
-
-
-@pytest.mark.parametrize("name", ["twoDecks", "fourDecks", "layout_3", "Mixer"])
-def test_a_layout_name_is_a_short_word(name: str) -> None:
-    assert is_layout_name(name)
-
-
-@pytest.mark.parametrize("name", ["", "two decks", "x" * 65, "a\nb", "a=b", 7, None, ["twoDecks"]])
-def test_anything_else_is_not_a_layout(name) -> None:
-    assert not is_layout_name(name)
-
-
 def test_text_for_the_log_stays_on_one_line() -> None:
     forged = "Title\n2026-09-29 12:00:00 ERROR something alarming"
     assert "\n" not in clean_for_log(forged)
@@ -174,18 +151,12 @@ def test_ordinary_text_is_logged_as_it_is() -> None:
 class _FakeWatcher:
     def __init__(self) -> None:
         self.posts: list[tuple[str, str]] = []
-        self.command: dict | None = {"action": "play", "deck": "A"}
-        self.taken = 0
         self._arrived = threading.Condition()
 
     def _handle_post(self, path: str, body: str) -> None:
         with self._arrived:
             self.posts.append((path, body))
             self._arrived.notify_all()
-
-    def _pop_command(self) -> dict | None:
-        self.taken += 1
-        return self.command
 
     def wait_for_posts(self, count: int, timeout: float = 2.0) -> bool:
         """The server answers 200 before it hands the post on."""
@@ -219,19 +190,21 @@ def _ask(
         conn.close()
 
 
-def test_the_bridge_is_served(server) -> None:
+def test_libtk_is_served(server) -> None:
     watcher, port = server
-    body = json.dumps({"play": True}).encode()
+    body = json.dumps({"action": "LIB"}).encode()
 
-    assert _ask(port, "POST", "/updateDeck/A", body=body) == 200
-    assert _ask(port, "GET", "/command") == 200
-    assert (
-        _ask(port, "POST", "/updateDeck/A", body=body, headers={"Host": f"tk3.localhost:{port}"})
-        == 200
-    )
+    assert _ask(port, "POST", "/uiAction", body=body) == 200
+    assert _ask(port, "POST", "/uiAction", body=body, headers={"Host": f"127.0.0.1:{port}"}) == 200
 
     assert watcher.wait_for_posts(2)
-    assert len(watcher.posts) == 2 and watcher.taken == 1
+    assert len(watcher.posts) == 2
+
+
+def test_get_serves_nothing(server) -> None:
+    _watcher, port = server
+
+    assert _ask(port, "GET", "/command") == 404
 
 
 def test_a_rebound_name_is_refused(server) -> None:
@@ -239,9 +212,8 @@ def test_a_rebound_name_is_refused(server) -> None:
     headers = {"Host": f"evil.example:{port}"}
 
     assert _ask(port, "GET", "/command", headers=headers) == 403
-    assert _ask(port, "POST", "/updateDeck/A", body=b"{}", headers=headers) == 403
+    assert _ask(port, "POST", "/uiAction", body=b"{}", headers=headers) == 403
 
-    assert watcher.taken == 0, "a command was taken off the queue for it"
     assert watcher.posts == []
 
 
@@ -249,10 +221,10 @@ def test_a_web_page_is_refused(server) -> None:
     watcher, port = server
     page = {"Origin": "https://evil.example", "Content-Type": "text/plain"}
 
-    assert _ask(port, "POST", "/deckLoaded/A", body=b'{"title": "x"}', headers=page) == 403
+    assert _ask(port, "POST", "/uiAction", body=b'{"action": "LIB"}', headers=page) == 403
     assert _ask(port, "GET", "/command", headers={"Sec-Fetch-Site": "cross-site"}) == 403
 
-    assert watcher.posts == [] and watcher.taken == 0
+    assert watcher.posts == []
 
 
 def test_a_body_over_the_limit_is_refused_unread(server) -> None:
@@ -261,7 +233,7 @@ def test_a_body_over_the_limit_is_refused_unread(server) -> None:
     try:
         # Promise far more than is sent: a server that believed the promise
         # would sit reading until its timeout.
-        conn.putrequest("POST", "/keepAlive")
+        conn.putrequest("POST", "/uiAction")
         conn.putheader("Content-Length", str(MAX_BODY_BYTES + 1))
         conn.endheaders()
         started = time.monotonic()
@@ -280,7 +252,7 @@ def test_a_length_that_is_not_one_is_a_bad_request(server, length: str) -> None:
     watcher, port = server
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
     try:
-        conn.putrequest("POST", "/keepAlive")
+        conn.putrequest("POST", "/uiAction")
         conn.putheader("Content-Length", length)
         conn.endheaders()
         status = conn.getresponse().status

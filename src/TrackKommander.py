@@ -41,15 +41,6 @@ if "--selftest-hotcues" in sys.argv and __name__ == "__main__":
     _i = sys.argv.index("--selftest-hotcues")
     sys.exit(run_hotcue_selftest(sys.argv[_i + 1 :]))
 
-# The elevated helper is this same binary. A frozen build has no separate
-# python.exe to hand to UAC, and running our signed executable keeps the
-# publisher name ours rather than a bare interpreter's. Handled before Qt is
-# imported: the helper is plain file work and must not start a GUI.
-if "--patch-d2" in sys.argv:
-    from core.d2_patch import helper_main
-
-    sys.exit(helper_main(sys.argv))
-
 from ui.main_window import main  # noqa: E402
 
 if __name__ == "__main__":

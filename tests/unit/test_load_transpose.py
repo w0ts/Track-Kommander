@@ -2,7 +2,7 @@
 
 Key-T finds tracks that fit once Traktor's Key knob moves. Telling the DJ
 the number and making them dial it in mid-mix would be half a feature, so
-the load command carries the shift and the bridge sets it.
+the load command carries the shift and libtk sets it.
 """
 
 from __future__ import annotations
@@ -18,21 +18,18 @@ def watcher(tmp_path, monkeypatch):
     QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, str(tmp_path))
     QCoreApplication.setApplicationName("tk-load-transpose-test")
     QCoreApplication.setOrganizationDomain("loadtranspose.invalid")
-    import threading
-
     import workers.webhook as wh
 
-    monkeypatch.setattr(wh, "traktor_search", lambda _q: None)
     w = wh.WebhookWatcher.__new__(wh.WebhookWatcher)
-    w._cmd_lock = threading.Condition()  # as in WebhookWatcher: the long poll waits on it
-    w._pending_cmds = []
+    w.sent = []
+    w.attach_native(w.sent.append)
     return w
 
 
 def _cmd(watcher, **kw) -> dict:
-    watcher._pending_cmds.clear()
+    watcher.sent.clear()
     watcher.queue_load("/m/a.mp3", "A", **kw)
-    return watcher._pending_cmds[-1]
+    return watcher.sent[-1]
 
 
 def test_zero_resets_the_knob(watcher) -> None:

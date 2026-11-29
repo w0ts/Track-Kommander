@@ -107,7 +107,7 @@ licence before enabling or shipping it.
 |---|---|
 | `assets/fonts/Inter.ttf` | OFL-1.1 (`assets/fonts/OFL.txt`) |
 | `assets/fonts/Roboto-Regular.ttf` | Apache-2.0 (`assets/fonts/Roboto-LICENSE.txt`) |
-| `assets/icons/`, `Traktor/D2/`, `Traktor/S4 Mk2 mapping.tsi` | this project |
+| `assets/icons/`, `Traktor/S4 Mk2 mapping.tsi` | this project |
 
 ## Trademarks
 

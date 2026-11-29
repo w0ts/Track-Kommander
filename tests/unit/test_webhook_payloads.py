@@ -1,9 +1,8 @@
-"""The bridge's numbers cross a network from QML: one bad value must not
-cost the rest of the post.
+"""libtk's posts cross a socket: one bad value must not cost the rest of the post.
 
 ``_handle_post`` runs after the 200 has gone back, so an exception there is
-never seen by the bridge — it just silently drops every signal that post
-would have carried, including the ping that keeps the connection "alive".
+never seen by the sender — it just silently drops every signal that post
+would have carried.
 """
 
 from __future__ import annotations
@@ -12,7 +11,6 @@ import json
 import logging
 
 import pytest
-from PySide6.QtCore import QSettings
 
 from workers import webhook
 from workers.webhook import WebhookWatcher, _num
@@ -37,8 +35,6 @@ class _FakeWatcher:
             "deck_tempo",
             "deck_on_air",
             "master_tempo",
-            "d2_version",
-            "layout_changed",
             "traktor_ping",
             "show_requested",
             "native_track",
@@ -118,48 +114,6 @@ def test_native_track_is_forgiving_of_missing_fields() -> None:
     assert info == {"title": "Untitled", "artist": "", "bpm": 0.0, "deck": "", "source": ""}
 
 
-def test_a_malformed_bpm_still_reports_the_load() -> None:
-    w = _post("/deckLoaded/a", {"title": "T", "bpm": "fast", "trackLength": "long"})
-    assert len(w.deck_loaded.seen) == 1
-    deck, info = w.deck_loaded.seen[0]
-    assert deck == "A"
-    assert info["bpm"] == 0.0 and info["track_length"] == 0.0
-    assert w.traktor_ping.seen == [()]
-
-
-def test_a_malformed_keepalive_keeps_the_good_fields() -> None:
-    w = _post(
-        "/keepAlive",
-        {
-            "decks": [
-                {"deck": "A", "play": True, "position": "somewhere"},
-                {"deck": "B", "play": False, "position": 0.25},
-            ],
-            "channels": [
-                {"index": "1", "onAirLevel": None},
-                {"index": "2", "onAirLevel": "loud"},
-                {"index": "3", "onAirLevel": 0.5},
-            ],
-        },
-    )
-    assert w.deck_state.seen == [("A", True), ("B", False)]
-    assert w.deck_position.seen == [("B", 0.25)]
-    assert w.deck_on_air.seen == [("A", 0.0), ("B", 0.0), ("C", 0.5)]
-    assert w.traktor_ping.seen == [()]
-
-
-def test_a_malformed_channel_volume_reads_as_closed() -> None:
-    w = _post("/updateChannel/A", {"volume": "up"})
-    assert w.deck_on_air.seen == [("A", 0.0)]
-    assert w.traktor_ping.seen == [()]
-
-
-def test_a_malformed_master_clock_is_ignored() -> None:
-    w = _post("/updateMasterClock", {"bpm": "quick"})
-    assert w.master_tempo.seen == []
-    assert w.traktor_ping.seen == [()]
-
-
 # ── A post that is not shaped like one ──────────────────────────────────────
 # The 200 has already gone back, so whatever goes wrong here is silent. It
 # used to raise on any of these and take the whole post with it.
@@ -178,108 +132,23 @@ def test_json_that_is_not_an_object_is_ignored(body: str) -> None:
     assert w.deck_state.seen == []
 
 
-def test_a_title_that_is_not_text_is_made_text() -> None:
-    w = _post("/deckLoaded/A", {"title": 1999, "artist": None, "key": 8})
-    [(deck, info)] = w.deck_loaded.seen
-    assert deck == "A"
-    assert (info["title"], info["artist"], info["key"]) == ("1999", "", "8")
-
-
-@pytest.mark.parametrize(
-    "path",
-    [
-        "/deckLoaded/E",
-        "/deckLoaded/",
-        "/deckLoaded/AA",
-        "/updateDeck/..",
-        "/updateDeck/drag_deck",
-        "/updateChannel/5",
-        "/updateChannel/0",
-    ],
-)
-def test_a_deck_traktor_does_not_have_is_ignored(path: str) -> None:
-    w = _post(path, {"title": "T", "play": True, "volume": 1.0})
-    assert w.deck_loaded.seen == []
-    assert w.deck_state.seen == []
-    assert w.deck_on_air.seen == []
-    assert w.traktor_ping.seen == []
-
-
-@pytest.mark.parametrize(
-    ("path", "deck"),
-    [
-        ("/updateDeck/a", "A"),
-        ("/updateDeck/D", "D"),
-        ("/updateChannel/1", "A"),
-        ("/updateChannel/4", "D"),
-        ("/updateChannel/b", "B"),
-    ],
-)
-def test_the_four_decks_still_are(path: str, deck: str) -> None:
-    w = _post(path, {"play": True, "volume": 1.0})
-    seen = w.deck_state.seen or w.deck_on_air.seen
-    assert seen[0][0] == deck
-
-
-def test_a_keepalive_skips_what_is_not_a_deck() -> None:
-    w = _post(
-        "/keepAlive",
-        {
-            "decks": [
-                {"deck": "A", "play": True},
-                {"deck": "Z", "play": True},
-                "not a deck",
-                None,
-                {"deck": "B", "play": False},
-            ],
-            "channels": "not a list",
-        },
-    )
-    assert w.deck_state.seen == [("A", True), ("B", False)]
-    assert w.deck_on_air.seen == []
-    assert w.traktor_ping.seen == [()]
-
-
-def test_a_keepalive_whose_decks_are_not_a_list_still_pings() -> None:
-    w = _post("/keepAlive", {"version": "8", "decks": {"deck": "A"}})
-    assert w.d2_version.seen == [("8",)]
-    assert w.deck_state.seen == []
-    assert w.traktor_ping.seen == [()]
-
-
 def test_a_title_cannot_write_lines_in_the_log(caplog) -> None:
     forged = "Title\n2026-09-29 12:00:00 ERROR something alarming"
     with caplog.at_level(logging.INFO, logger="webhook"):
-        _post("/deckLoaded/A", {"title": forged, "artist": "x" * 5000})
+        _post("/nativeTrack", {"title": forged, "artist": "x" * 5000})
 
-    [line] = [r.getMessage() for r in caplog.records if r.getMessage().startswith("deckLoaded")]
+    [line] = [r.getMessage() for r in caplog.records if r.getMessage().startswith("nativeTrack")]
     assert "\n" not in line
     assert len(line) < 400
 
 
 @pytest.mark.parametrize(
-    "layout", ["two decks", "x" * 200, "a\nb", 7, ["twoDecks"], "null", "undefined", ""]
+    "path",
+    ["/deckLoaded/A", "/updateDeck/A", "/updateChannel/1", "/updateMasterClock", "/keepAlive"],
 )
-def test_a_layout_that_is_not_a_name_is_not_stored(layout) -> None:
-    QSettings().remove("traktor_gui_layout")
-
-    _post("/keepAlive", {"gui_layout": layout})
-
-    assert QSettings().value("traktor_gui_layout") is None
-
-
-def test_a_layout_name_is_stored() -> None:
-    QSettings().remove("traktor_gui_layout")
-
-    _post("/keepAlive", {"gui_layout": "fourDecks"})
-
-    assert QSettings().value("traktor_gui_layout") == "fourDecks"
-
-
-def test_phase_rows_are_per_request() -> None:
-    """Two server threads (IPv4 and IPv6) handle posts at once; a shared
-    module dict let one request log, or clear, the other's rows."""
-    assert not hasattr(webhook, "_phase_row")
+def test_the_old_d2_posts_do_nothing(path: str) -> None:
+    w = _post(path, {"title": "T", "play": True, "volume": 1.0, "bpm": 120, "decks": []})
+    assert all(not getattr(w, name).seen for name in vars(w))
 
 
 def test_info_diagnostics_reach_the_log() -> None:

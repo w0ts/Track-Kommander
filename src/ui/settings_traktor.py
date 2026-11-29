@@ -54,7 +54,7 @@ class _TraktorPageMixin:
                 self.install_combo.addItem(inst.label, str(inst.app_path))
             self.install_combo.setToolTip(
                 "Which Traktor installation Kommander launches, watches,\n"
-                "reads the collection from, and installs the D2 bridge into.\n"
+                "and reads the collection from.\n"
                 "All of them follow this one choice."
             )
             self.install_combo.currentIndexChanged.connect(self._on_install_changed)
@@ -92,13 +92,13 @@ class _TraktorPageMixin:
             lay.addWidget(self.traktor_autostart_cb)
 
         # Traktor's Sync is per deck and there is no "all decks" switch
-        # anywhere in it — not in Preferences, not in a mapping. The bridge
-        # can write every deck's sync.enabled, so Kommander offers it here.
+        # anywhere in it — not in Preferences, not in a mapping. Kommander
+        # can write every deck's sync.enabled (libtk), so it offers it here.
         self.sync_all_cb = QCheckBox("Turn Sync on for every deck when Traktor connects")
         self.sync_all_cb.setToolTip(
             "Traktor only has a per-deck Sync button and no way to arm them\n"
             "all. With this on, Kommander presses it for you on decks A–D as\n"
-            "soon as the bridge connects, and again whenever a track is\n"
+            "soon as Traktor connects, and again whenever a track is\n"
             "loaded — a deck armed while empty does not always keep it."
         )
         self.sync_all_cb.stateChanged.connect(self._on_sync_all_changed)
@@ -157,14 +157,8 @@ class _TraktorPageMixin:
                     self.install_combo.blockSignals(False)
                     break
         self.install_paths_lbl.setText(
-            f"{inst.label}\n"
-            f"app: {inst.app_path}\n"
-            f"qml: {inst.csi_dir or '— not found'}\n"
-            f"lib: {inst.nml_path or '— not found'}"
+            f"{inst.label}\napp: {inst.app_path}\nlib: {inst.nml_path or '— not found'}"
         )
-        # Section 3 does not exist yet the first time this runs.
-        if hasattr(self, "d2_device_msg"):
-            self._refresh_d2_device()
 
     def _on_sync_all_changed(self, state: int) -> None:
         self._settings.setValue(SYNC_ALL_ON_CONNECT_KEY, state == 2)

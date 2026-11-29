@@ -80,7 +80,7 @@ from ui.np_tooltip import _row_tooltip, _tooltip_duration_ms
 from ui.style import T
 from ui.widgets import MetricCellDelegate, ResultsTable, ScoreBarDelegate
 from workers.analysis import AnalysisWorker
-from workers.webhook import traktor_search
+from workers.traktor_search import traktor_search
 
 _log = logging.getLogger(__name__)
 

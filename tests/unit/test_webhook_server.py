@@ -19,14 +19,12 @@ Measured before the fix::
     TCPServer           before: served 200 | one silent client: FAILED | again: FAILED
     ThreadingTCPServer  before: served 200 | one silent client: served | again: served
 
-The QML hits this with ``GET /command`` every 100 ms and ``POST /keepAlive``
-every second — 11 requests a second — so a single-threaded server was thin
-even without a stuck client.
+The D2 bridge, since removed, sent 11 requests a second; libtk posts on
+clicks and loads. A single-threaded server was thin either way.
 """
 
 from __future__ import annotations
 
-import json
 import socket
 import socketserver
 import threading
@@ -44,16 +42,12 @@ class _FakeWatcher:
 
     def __init__(self) -> None:
         self.posts: list[tuple[str, str]] = []
-        self.command: dict | None = None
         self._arrived = threading.Condition()
 
     def _handle_post(self, path: str, body: str) -> None:
         with self._arrived:
             self.posts.append((path, body))
             self._arrived.notify_all()
-
-    def _pop_command(self) -> dict | None:
-        return self.command
 
     def wait_for_posts(self, count: int, timeout: float = 2.0) -> bool:
         """The server answers 200 *before* it hands the post on, so a test
@@ -75,8 +69,10 @@ def server():
     thread.join(timeout=2)
 
 
-def _get(port: int, path: str = "/command", timeout: float = 2.0) -> int:
-    with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=timeout) as response:
+def _get(port: int, path: str = "/uiAction", timeout: float = 2.0) -> int:
+    """Is the server serving? A post answers 200 (a GET is always 404)."""
+    request = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=b"{}", method="POST")
+    with urllib.request.urlopen(request, timeout=timeout) as response:
         response.read()
         return response.status
 
@@ -99,7 +95,7 @@ def test_one_silent_client_does_not_stop_the_server(server) -> None:
     # Connect, promise a body, send none — a process that died mid-request.
     stuck = socket.create_connection(("127.0.0.1", port))
     try:
-        stuck.sendall(b"POST /keepAlive HTTP/1.1\r\nHost: x\r\nContent-Length: 5000\r\n\r\n")
+        stuck.sendall(b"POST /uiAction HTTP/1.1\r\nHost: x\r\nContent-Length: 5000\r\n\r\n")
         time.sleep(0.3)
 
         assert _get(port) == 200, "a stuck client must not wedge the server"
@@ -114,7 +110,7 @@ def test_several_stuck_clients_still_do_not_stop_it(server) -> None:
     try:
         for _ in range(5):
             s = socket.create_connection(("127.0.0.1", port))
-            s.sendall(b"POST /keepAlive HTTP/1.1\r\nHost: x\r\nContent-Length: 5000\r\n\r\n")
+            s.sendall(b"POST /uiAction HTTP/1.1\r\nHost: x\r\nContent-Length: 5000\r\n\r\n")
             stuck.append(s)
         time.sleep(0.3)
         assert _get(port) == 200
@@ -164,26 +160,17 @@ def test_concurrent_requests_are_all_served(server) -> None:
 
 def test_a_post_reaches_the_watcher(server) -> None:
     _srv, watcher, port = server
-    assert _post(port, "/keepAlive", b'{"version": "1"}') == 200
+    assert _post(port, "/uiAction", b'{"version": "1"}') == 200
     assert watcher.wait_for_posts(1)
-    assert watcher.posts[0][0] == "/keepAlive"
+    assert watcher.posts[0][0] == "/uiAction"
     assert '"version"' in watcher.posts[0][1]
-
-
-def test_a_command_is_delivered(server) -> None:
-    _srv, watcher, port = server
-    watcher.command = {"action": "resync"}
-    with urllib.request.urlopen(f"http://127.0.0.1:{port}/command", timeout=2) as response:
-        assert json.loads(response.read())["action"] == "resync"
 
 
 def test_the_post_response_declares_its_length(server) -> None:
     """Without Content-Length the client can only tell the body ended when
     the connection closes — fine on HTTP/1.0, a hang on anything keep-alive."""
     _srv, _watcher, port = server
-    request = urllib.request.Request(
-        f"http://127.0.0.1:{port}/keepAlive", data=b"{}", method="POST"
-    )
+    request = urllib.request.Request(f"http://127.0.0.1:{port}/uiAction", data=b"{}", method="POST")
     with urllib.request.urlopen(request, timeout=2) as response:
         assert response.headers.get("Content-Length") is not None
 
@@ -191,7 +178,7 @@ def test_the_post_response_declares_its_length(server) -> None:
 def test_an_unknown_path_is_404(server) -> None:
     _srv, _watcher, port = server
     with pytest.raises(urllib.error.HTTPError) as excinfo:
-        _get(port, "/nope")
+        urllib.request.urlopen(f"http://127.0.0.1:{port}/nope", timeout=2)
     assert excinfo.value.code == 404
 
 
@@ -201,7 +188,7 @@ def test_a_dropped_connection_does_not_print_a_traceback(server, capfd) -> None:
     log in noise for something that is not a fault."""
     _srv, _watcher, port = server
     stuck = socket.create_connection(("127.0.0.1", port))
-    stuck.sendall(b"POST /keepAlive HTTP/1.1\r\nHost: x\r\nContent-Length: 5000\r\n\r\n")
+    stuck.sendall(b"POST /uiAction HTTP/1.1\r\nHost: x\r\nContent-Length: 5000\r\n\r\n")
     time.sleep(0.2)
     stuck.close()
     _get(port)
@@ -210,61 +197,3 @@ def test_a_dropped_connection_does_not_print_a_traceback(server, capfd) -> None:
     err = capfd.readouterr().err
     assert "Traceback" not in err, err
     assert "Exception occurred" not in err, err
-
-
-# ── IPv6 loopback ──────────────────────────────────────────────────────────
-#
-# After a hiccup the bridge probes via tkN.localhost for a fresh Qt
-# connection. macOS resolves those names to ::1 first, and Traktor's Qt does
-# not fall back to 127.0.0.1: with the app on IPv4 only, every probe was
-# refused and the bridge stayed dead until a restart. Measured 2026-09-25: a
-# relay on [::1]:12345 received Traktor's probes within two seconds and the
-# bridge resynced.
-
-
-def test_a_request_to_ipv6_loopback_is_served() -> None:
-    from workers.webhook import bind_ipv6_loopback
-
-    watcher = _FakeWatcher()
-    srv = bind_ipv6_loopback(0, _make_handler(watcher))
-    if srv is None:
-        pytest.fail("this machine has IPv6 loopback; the bind must succeed")
-    thread = threading.Thread(target=srv.serve_forever, daemon=True)
-    thread.start()
-    try:
-        port = srv.server_address[1]
-        request = urllib.request.Request(
-            f"http://[::1]:{port}/keepAlive", data=b"{}", method="POST"
-        )
-        with urllib.request.urlopen(request, timeout=2) as response:
-            assert response.status == 200
-        assert watcher.wait_for_posts(1)
-        assert watcher.posts == [("/keepAlive", "{}")]
-    finally:
-        srv.shutdown()
-        srv.server_close()
-        thread.join(timeout=2)
-
-
-def test_the_ipv6_listener_is_loopback_only() -> None:
-    """Never "::" — that would put the bridge on every network interface."""
-    from workers.webhook import bind_ipv6_loopback
-
-    srv = bind_ipv6_loopback(0, _make_handler(_FakeWatcher()))
-    try:
-        assert srv is not None
-        assert srv.server_address[0] == "::1"
-    finally:
-        if srv is not None:
-            srv.server_close()
-
-
-def test_no_ipv6_is_not_fatal(monkeypatch) -> None:
-    """A Mac with IPv6 switched off still gets the IPv4 bridge."""
-    import workers.webhook_server as server
-
-    def refuse(*_args, **_kwargs):
-        raise OSError("Address family not supported")
-
-    monkeypatch.setattr(server, "_ReuseServer6", refuse)
-    assert server.bind_ipv6_loopback(0, _make_handler(_FakeWatcher())) is None

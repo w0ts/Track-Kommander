@@ -190,8 +190,8 @@ class DisplayWakeLock:
 #: has run hands-off for twenty minutes — the moment the DJ pauses to talk.
 GRACE_AFTER_STOP_S = 90.0
 
-#: The bridge reports deck state about once a second (see
-#: ``core.d2_status.QUIET_AFTER_S``). Older than this, its last word cannot
+#: Traktor's deck state arrives about once a second (see
+#: ``ui.settings_connection.QUIET_AFTER_S``). Older than this, its last word cannot
 #: vouch for what is playing now.
 STALE_AFTER_S = 5.0
 

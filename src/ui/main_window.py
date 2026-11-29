@@ -430,8 +430,6 @@ class MainWindow(
         w.deck_tempo.connect(self.now_tab.update_deck_tempo)
         w.master_tempo.connect(self.now_tab.update_master_tempo)
         w.traktor_ping.connect(self._on_traktor_ping)
-        w.d2_version.connect(self.settings_tab.set_d2_version)
-        w.layout_changed.connect(self._on_layout_changed)
         w.show_requested.connect(self._on_show_requested)
         w.native_track.connect(self._on_native_track)
         w.ui_action.connect(self._on_ui_action)
@@ -523,7 +521,7 @@ class MainWindow(
         self._watcher.queue_sync(deck)
 
     def _reconnect(self) -> None:
-        """Rebind the webhook server and ask the bridge to re-send its state.
+        """Rebind the webhook server and ask Traktor for its full deck state again.
 
         A user-driven recovery for a connection that has gone quiet, so neither
         Kommander nor Traktor has to be restarted to get it back.
