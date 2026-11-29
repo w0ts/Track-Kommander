@@ -57,6 +57,7 @@
 #include <unistd.h>
 #include <arpa/inet.h>
 #include <netinet/in.h>
+#include <sys/resource.h>
 #include <sys/socket.h>
 #include <sys/time.h>
 #include <cctype>
@@ -3814,6 +3815,34 @@ static void find_kit_in_app(const char* exe) {
   tklog("KIT: %s%s", tk.c_str(), with_addon ? " (with an add-on)" : "");
 }
 
+// A Traktor started from Finder or the Dock gets launchd's soft open-file limit (256), shared by
+// Traktor and TK; TK's start-up ran out of it (2026-11-29, a user's report: Errno 24, embed_tk.py -> -1,
+// once a Qt abort). Raise the soft limit in-process, before hooks, Python or threads, so it holds
+// however the app is launched. The hard limit is never touched.
+static const rlim_t kTkWantedOpenFiles = 4096;
+
+static void raise_open_file_limit(void) {
+  struct rlimit rl;
+  if (getrlimit(RLIMIT_NOFILE, &rl) != 0) {
+    tklog("FILES: getrlimit failed (errno %d): open-file limit left as it is", errno);
+    return;
+  }
+  const rlim_t before = rl.rlim_cur;
+  const rlim_t want = rl.rlim_max < kTkWantedOpenFiles ? rl.rlim_max : kTkWantedOpenFiles;
+  if (before >= want) {
+    tklog("FILES: open-file limit %llu (enough)", (unsigned long long)before);
+    return;
+  }
+  struct rlimit raised = rl;
+  raised.rlim_cur = want;
+  if (setrlimit(RLIMIT_NOFILE, &raised) != 0) {
+    tklog("FILES: could not raise the open-file limit from %llu to %llu (errno %d)",
+          (unsigned long long)before, (unsigned long long)want, errno);
+    return;
+  }
+  tklog("FILES: open-file limit raised from %llu to %llu", (unsigned long long)before, (unsigned long long)want);
+}
+
 __attribute__((constructor))
 static void tk_init(void) {
   // Only inside Traktor: a process started from Traktor inherits DYLD_INSERT_LIBRARIES, and libtk
@@ -3824,6 +3853,7 @@ static void tk_init(void) {
     tklog("=== libtk loaded into %s (pid %d): not Traktor, inactive ===", exe_len <= sizeof(exe) ? exe : "?", getpid());
     return;
   }
+  raise_open_file_limit();  // first: before the kit, hooks, Python or any thread opens files
   load_embed_conf(exe);  // the slim app's own settings (a Finder launch has no environment)
   find_kit_in_app(exe);  // no checkout named: TK's kit sealed inside this app (the release)
   [[NSNotificationCenter defaultCenter] addObserverForName:NSApplicationWillTerminateNotification

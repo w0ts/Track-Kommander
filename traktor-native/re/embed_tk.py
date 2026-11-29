@@ -33,9 +33,13 @@ LOG = Path(
 
 
 def log(msg: str) -> None:
-    LOG.parent.mkdir(parents=True, exist_ok=True)
-    with LOG.open("a", encoding="utf-8") as f:
-        f.write(f"{time.strftime('%H:%M:%S')} {msg}\n")
+    line = f"{time.strftime('%H:%M:%S')} {msg}\n"
+    try:
+        LOG.parent.mkdir(parents=True, exist_ok=True)
+        with LOG.open("a", encoding="utf-8") as f:
+            f.write(line)
+    except OSError as e:  # the log itself can fail (2026-11-29: Errno 24 hid the FAILED traceback)
+        sys.stderr.write(f"embed_tk: cannot write {LOG} ({e}): {line}")
 
 
 def list_rect() -> list[int] | None:
