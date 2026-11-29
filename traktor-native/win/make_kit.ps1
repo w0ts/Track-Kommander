@@ -64,6 +64,15 @@ foreach ($d in 'src', 'assets', 'Traktor', 'licenses') {
     if ($LASTEXITCODE -ge 8) { throw "copying $d failed (robocopy $LASTEXITCODE)" }
 }
 foreach ($f in 'pyproject.toml', 'LICENSE', 'THIRD_PARTY.md') { Copy-Item (Join-Path $Repo $f) $Kit }
+# LGPL corresponding source, shipped with the app: FFmpeg (PyAV's libraries) and the GLib that
+# libtk.dll links statically through the frida-gum devkit (frida 17.27.5, frida-forks/glib commit).
+$srcDir = Join-Path $Kit 'licenses\source'
+New-Item -ItemType Directory -Force $srcDir | Out-Null
+foreach ($f in 'ffmpeg-8.0.1.tar.xz', 'glib-frida-77d626ecc244.tar.gz') {
+    $src = Join-Path $Repo "vendor\source\$f"
+    if (-not (Test-Path $src)) { throw "missing $src" }
+    Copy-Item $src $srcDir
+}
 New-Item -ItemType Directory -Force (Join-Path $Kit 'traktor-native\win'), (Join-Path $Kit 'clap_model') | Out-Null
 Copy-Item (Join-Path $Repo 'traktor-native\win\embed_tk_win.py') (Join-Path $Kit 'traktor-native\win')
 foreach ($f in 'clap_audio.onnx', 'clap_text_embeddings.npz') {

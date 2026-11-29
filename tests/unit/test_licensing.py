@@ -139,6 +139,23 @@ def test_the_ffmpeg_source_is_in_the_repo() -> None:
     assert (REPO / "vendor" / "source" / licensing.FFMPEG_SOURCE_TARBALL).is_file()
 
 
+_KIT_SCRIPTS = (
+    REPO / "traktor-native" / "re" / "make_kit.sh",
+    REPO / "traktor-native" / "win" / "make_kit.ps1",
+)
+_SHIPPED_SOURCE = re.compile(r"(?:ffmpeg|glib-frida)-[0-9A-Za-z.]+\.tar\.(?:xz|gz)")
+
+
+def test_each_kit_ships_the_lgpl_sources_from_the_repo() -> None:
+    """Both kits copy FFmpeg's and libtk's GLib source into licenses/source/."""
+    for script in _KIT_SCRIPTS:
+        names = set(_SHIPPED_SOURCE.findall(script.read_text("utf-8")))
+        assert FFMPEG_SOURCE_TARBALL in names, script.name
+        assert any(n.startswith("glib-frida-") for n in names), script.name
+        for name in names:
+            assert (REPO / "vendor" / "source" / name).is_file(), f"{script.name}: {name}"
+
+
 def test_ffmpeg_source_is_found_in_the_bundle_or_the_repo(tmp_path) -> None:
     assert ffmpeg_source(bundle_dir=tmp_path) is None
     dev = tmp_path / "vendor" / "source" / FFMPEG_SOURCE_TARBALL

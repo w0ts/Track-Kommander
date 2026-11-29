@@ -52,6 +52,12 @@ build_kit() {
   echo "[3/4] TK's source and data"
   ( cd "$repo" && rsync -a --exclude '__pycache__' --exclude '.DS_Store' \
       src assets Traktor licenses pyproject.toml LICENSE THIRD_PARTY.md "$kit/" )
+  # LGPL corresponding source, shipped with the app: FFmpeg (PyAV's libraries) and the GLib that
+  # libtk links statically through the frida-gum devkit (frida 17.27.4, frida-forks/glib commit).
+  mkdir -p "$kit/licenses/source"
+  for f in ffmpeg-8.0.1.tar.xz glib-frida-40355343ed5a.tar.gz; do
+    cp "$repo/vendor/source/$f" "$kit/licenses/source/" || { echo "missing vendor/source/$f" >&2; exit 1; }
+  done
   mkdir -p "$kit/traktor-native/re" "$kit/clap_model"
   cp "$repo/traktor-native/re/embed_tk.py" "$kit/traktor-native/re/"
   cp "$repo/clap_model/clap_audio.onnx" "$repo/clap_model/clap_text_embeddings.npz" "$kit/clap_model/"

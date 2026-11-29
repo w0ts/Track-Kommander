@@ -25,7 +25,12 @@ libtk (checked 2026-11-29 on the macOS build).
 Projects:
   Frida      https://frida.re  —  https://github.com/frida/frida-gum
   GLib       https://gitlab.gnome.org/GNOME/glib (Frida's build:
-             https://github.com/frida/glib)
+             https://github.com/frida-forks/glib)
+
+GLib source: the exact GLib libtk was built with ships inside the app, in
+licenses/source/ — glib-frida-40355343ed5a.tar.gz (macOS, frida 17.27.4)
+or glib-frida-77d626ecc244.tar.gz (Windows, frida 17.27.5), the
+frida-forks/glib commits those Frida releases pin.
   libffi     https://github.com/libffi/libffi
   Capstone   https://www.capstone-engine.org
   dlmalloc   https://gee.cs.oswego.edu/dl/html/malloc.html
