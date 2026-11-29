@@ -1,6 +1,6 @@
 [project]
 name            = "track-kommander"
-version         = "0.1.0"
+version         = "0.1.1"
 description     = "DJ track-matching companion for Traktor Pro 3/4."
 license         = "GPL-3.0-only"
 readme          = "README.md"
