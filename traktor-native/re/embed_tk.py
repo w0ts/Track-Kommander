@@ -1,6 +1,7 @@
 """Track Kommander running INSIDE Traktor (integrated mode, stage 1).
 
-Run inside Traktor by libtk:  printf 'pyexec <this file>\\n' | nc 127.0.0.1 8767
+Run inside Traktor by libtk at load (TK_EMBED). By hand, in development only (Traktor
+started with TK_DEV_PYEXEC=1):  printf 'pyexec <this file>\\n' | nc 127.0.0.1 8767
 The standalone TK must NOT be running (it owns the webhook port and the DB).
 
 What this does, once (re-running only re-logs the geometry):

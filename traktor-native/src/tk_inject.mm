@@ -27,6 +27,8 @@
 //                                      (default "track kommander")
 //   TK_CMD_PORT    loopback port of the TK->dylib command channel
 //                                      (default 8767; never 8766, reserved)
+//   TK_DEV_PYEXEC  1 = accept "pyexec <file>" on the command channel (development
+//                  only; off by default, since any local process can reach it)
 //
 // Command channel (the mirror of the /show opener): a loopback TCP listener on
 // 127.0.0.1:TK_CMD_PORT accepts one newline-terminated text command per
@@ -3265,6 +3267,13 @@ static void do_qml_scene_dump(void) {
 // work runs on the MAIN THREAD and its result goes to the log.
 static int g_cmd_port = 8767;
 
+// The command channel's "pyexec" verb runs any Python file inside Traktor, so it is off unless
+// the developer sets TK_DEV_PYEXEC=1 (security review, 2026-11-29).
+static bool pyexec_enabled() {
+  const char* v = getenv("TK_DEV_PYEXEC");
+  return v && strcmp(v, "1") == 0;
+}
+
 static void cmd_reply(int fd, const char* msg) {
   if (fd >= 0 && msg) (void)write(fd, msg, strlen(msg));
 }
@@ -3558,6 +3567,13 @@ static void handle_cmd_line(int fd, const char* line) {
     });
   } else if (strcmp(verb, "pyexec") == 0) {
     // "pyexec <file.py>" — run a Python file inside Traktor (embedded interpreter, main thread).
+    // Development only: any local process can reach this port, and TK itself never sends pyexec
+    // (the embedded TK starts at load, run_embed). Refused unless TK_DEV_PYEXEC=1 is set.
+    if (!pyexec_enabled()) {
+      tklog("CMD: pyexec refused (set TK_DEV_PYEXEC=1 to allow it in development)");
+      cmd_reply(fd, "ERR pyexec is off (development only: TK_DEV_PYEXEC=1)\n");
+      return;
+    }
     const char* p = strstr(line, verb) + strlen(verb);
     while (*p == ' ') p++;
     if (!*p) { cmd_reply(fd, "ERR usage: pyexec <file.py>\n"); return; }

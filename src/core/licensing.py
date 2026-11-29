@@ -28,6 +28,8 @@ class Component:
 #: The FFmpeg inside vendor/wheels/ — must match FFMPEG_VERSION in
 #: scripts/build_ffmpeg_lgpl.sh (a test holds them together).
 FFMPEG_VERSION = "8.0.1"
+#: The frida-gum devkit libtk links (scripts/build_libtk.sh; Windows build.bat pins 17.27.5).
+FRIDA_GUM_VERSION = "17.27.4"
 
 #: Libraries linked into the app that are not Python packages, so the notices
 #: generator cannot see them. Keep in step with THIRD_PARTY.md.
@@ -63,6 +65,28 @@ NATIVE_LIBRARIES: tuple[Component, ...] = (
         "",
         "Apache-2.0",
         "https://huggingface.co/laion/clap-htsat-fused",
+    ),
+    Component(
+        "Frida Gum (inside libtk, Traktor integration)",
+        FRIDA_GUM_VERSION,
+        "LGPL-2.0-or-later WITH WxWindows-exception-3.1",
+        "https://frida.re",
+    ),
+    Component(
+        "GLib (inside Frida Gum)", "", "LGPL-2.1-or-later", "https://gitlab.gnome.org/GNOME/glib"
+    ),
+    Component("libffi (inside Frida Gum)", "", "MIT", "https://github.com/libffi/libffi"),
+    Component(
+        "Capstone (inside Frida Gum)",
+        "",
+        "BSD-3-Clause AND NCSA",
+        "https://www.capstone-engine.org",
+    ),
+    Component(
+        "dlmalloc (inside Frida Gum)",
+        "",
+        "CC0-1.0",
+        "https://gee.cs.oswego.edu/dl/html/malloc.html",
     ),
     Component("Inter typeface", "", "OFL-1.1", "https://rsms.me/inter/"),
     Component("Roboto typeface", "", "Apache-2.0", "https://fonts.google.com/specimen/Roboto"),
