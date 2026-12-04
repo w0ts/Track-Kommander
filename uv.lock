@@ -1747,7 +1747,7 @@ wheels = [
 
 [[package]]
 name = "track-kommander"
-version = "0.1.1"
+version = "0.1.2"
 source = { editable = "." }
 dependencies = [
     { name = "av", version = "17.0.1", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'darwin' and sys_platform != 'win32'" },
