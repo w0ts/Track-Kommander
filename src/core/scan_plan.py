@@ -7,6 +7,8 @@ only the bookkeeping is per feature.
 
 from __future__ import annotations
 
+from collections.abc import Collection, Iterable
+
 from core.feature_bits import missing_features, stale_clause
 
 
@@ -41,6 +43,26 @@ def stale_paths(want: int, *, conn=None) -> set[str]:
 
     with get_conn() as c:
         return {row[0] for row in c.execute(query, params)}
+
+
+def already_analysed(
+    paths: Iterable[str],
+    *,
+    known: Collection[str],
+    stale: Collection[str],
+    embedded: Collection[str] | None = None,
+) -> set[str]:
+    """The *paths* that need no audio work, only a metadata refresh.
+
+    *known* is every path the library holds. :func:`stale_paths` only looks
+    at rows that exist, so a track the library has never seen is never stale:
+    without *known*, a first scan on an empty library counted every track as
+    analysed and analysed none. *embedded*, when given, is the paths that
+    have every wanted embedding.
+    """
+    return {
+        p for p in paths if p in known and p not in stale and (embedded is None or p in embedded)
+    }
 
 
 def features_to_compute(*, have: int | None, want: int) -> set[str]:

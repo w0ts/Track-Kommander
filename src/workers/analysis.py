@@ -49,7 +49,7 @@ from core.db import (
 )
 from core.embeddings import ready_table_models
 from core.metadata_refresh import plan_refresh
-from core.scan_plan import features_to_compute, stale_paths
+from core.scan_plan import already_analysed, features_to_compute, stale_paths
 
 log = logging.getLogger("analysis_worker")
 
@@ -423,13 +423,14 @@ class AnalysisWorker(QThread):
         if self.force:
             analyzed_set = set()
         else:
-            stale = stale_paths(self._wanted)
-            embedded = get_up_to_date_paths([], self._embed_models)
-            analyzed_set = {
-                p
-                for p in self.paths
-                if p not in stale and (not self._embed_models or p in embedded)
-            }
+            analyzed_set = already_analysed(
+                self.paths,
+                known=self._masks.keys(),
+                stale=stale_paths(self._wanted),
+                embedded=(
+                    get_up_to_date_paths([], self._embed_models) if self._embed_models else None
+                ),
+            )
         for path in self.paths:
             if not Path(path).exists():
                 missing_ct += 1

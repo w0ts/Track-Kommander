@@ -190,3 +190,23 @@ def test_traktor_metadata_never_makes_a_track_stale() -> None:
     keys = {f.key for f in computable_features()}
     assert not keys & {"bpm", "key", "rating", "genre"}
     assert "melodic" in keys and "bounce" in keys
+
+
+def test_a_track_the_library_has_never_seen_is_not_analysed() -> None:
+    """A first scan on an empty library: no row is stale because there are no
+    rows, so every track used to count as analysed and the scan only
+    refreshed metadata (0.1.1: analysed=0, meta_updated=1943)."""
+    from core.scan_plan import already_analysed
+
+    paths = ["/m/new.mp3", "/m/done.mp3", "/m/stale.mp3"]
+    known = {"/m/done.mp3", "/m/stale.mp3"}
+    assert already_analysed(paths, known=known, stale={"/m/stale.mp3"}) == {"/m/done.mp3"}
+
+
+def test_a_track_without_a_wanted_embedding_is_not_analysed() -> None:
+    from core.scan_plan import already_analysed
+
+    paths = ["/m/a.mp3", "/m/b.mp3"]
+    known = set(paths)
+    assert already_analysed(paths, known=known, stale=set(), embedded={"/m/a.mp3"}) == {"/m/a.mp3"}
+    assert already_analysed(paths, known=known, stale=set(), embedded=None) == known
